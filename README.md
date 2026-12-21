@@ -8,24 +8,15 @@ A short flick moves one desktop. Keep dragging to cross several, or stop partway
 
 Skip runs in the background without a menu bar icon. Open Skip again to change the settings, pause, or quit.
 
-## Install from source
+## [Download Skip for Mac](https://github.com/tjcages/skip/releases/latest/download/Skip.dmg)
 
-[Download the source](https://github.com/tjcages/skip/archive/refs/heads/main.zip) or clone this repo. The notarized installer is still pending.
+The signed, Apple-notarized installer requires an Apple silicon Mac running macOS 27 or later.
 
-Tested on Apple silicon with macOS 27.2 and a built-in trackpad. You need macOS 27 or later, Xcode or its Command Line Tools, and at least two desktops. In System Settings → Trackpad → More Gestures, enable **Swipe between full-screen applications**.
+1. Open **Skip.dmg** and drag **Skip** into Applications.
+2. Open Skip. Drag the orange key from the floating card into the Accessibility list in System Settings and turn on Skip.
+3. Open Skip again and enable **Launch at login** if you want it to start automatically.
 
-1. Open Terminal in the project folder and build the app.
-
-   ```sh
-   ./scripts/build
-   open build
-   ```
-
-2. Drag **Skip** into Applications and open it.
-3. Drag the orange key from the floating card into the Accessibility list in System Settings. Turn on Skip.
-4. Open Skip again and enable **Launch at login** if you want it to start automatically.
-
-Local builds use an ad hoc signature by default. If you rebuild, macOS may ask you to grant Accessibility again.
+You need at least two desktops. In System Settings → Trackpad → More Gestures, enable **Swipe between full-screen applications**.
 
 ## How it feels
 
@@ -42,6 +33,17 @@ The defaults are Balanced, 0.8× sensitivity, and 1× release speed. Momentum an
 Skip uses Accessibility to intercept horizontal Spaces gestures and send adjusted gestures to the Dock. It uses private macOS APIs to read the desktop order and trigger trackpad feedback. A macOS update can change those APIs. Haptics depend on your hardware.
 
 Skip doesn't capture your screen, record keystrokes, or send data over the network. If a gesture behaves unexpectedly, open Skip and click **Pause** to return to standard macOS swipes. To uninstall, turn off **Launch at login**, quit Skip, and move it to the Trash.
+
+## Build from source
+
+[Download the source](https://github.com/tjcages/skip/archive/refs/heads/main.zip) or clone this repo. Install Xcode or its Command Line Tools, then run these commands in the project folder.
+
+```sh
+./scripts/build
+open build
+```
+
+Drag Skip into Applications. Local builds use an ad hoc signature by default. If you rebuild, macOS may ask you to grant Accessibility again.
 
 ## Building a release
 
