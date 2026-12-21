@@ -821,7 +821,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
       window.isOpaque = false
       window.backgroundColor = .clear
       window.hasShadow = true
-      // Only two empty areas move the window. See `SettingsWindow.sendEvent`.
+      // Only the header and top margin move the window. See `SettingsWindow.sendEvent`.
       window.isMovableByWindowBackground = false
       window.isReleasedWhenClosed = false
       window.delegate = self
@@ -900,8 +900,7 @@ private final class SettingsWindow: NSWindow {
     close()
   }
 
-  /// The window has no title bar. It moves by the band around the line between the list and the
-  /// controls, and by the thin strip above the list. The drag starts here, before the content gets the click.
+  /// Drag only the title or the empty top margin.
   override func sendEvent(_ event: NSEvent) {
     if event.type == .leftMouseDown, isInDragBar(event.locationInWindow) {
       // A click on a window that is behind others also brings it to the front.
@@ -942,14 +941,9 @@ private struct WindowDragRegion: NSViewRepresentable {
 
 /// Sizes that the content and the window must agree on.
 enum SettingsLayout {
-  /// Space between the edge of the window and the content.
-  static let padding: CGFloat = 10
-  /// The corner radius of a row in the list. The rows are `padding` inside the window on the top and on
-  /// the sides, so this makes their corners concentric with the corners of the window.
-  static let rowRadius = SettingsWindowController.cornerRadius - padding
-  static let closeButtonHeight: CGFloat = 40
-  /// Space left and right of the text and the controls, inside the padding.
-  static let inset: CGFloat = 16
+  static let padding: CGFloat = 18
+  static let rowRadius: CGFloat = 12
+  static let orange = Color(red: 1, green: 0.43, blue: 0.08)
 }
 
 /// Dark and slightly blue in dark mode, white in light mode. See-through, so the blur shows.
@@ -1021,19 +1015,46 @@ struct SettingsView: View {
   @AppStorage("peek") var peek = true
   var close: () -> Void
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(spacing: 4) {
+    VStack(spacing: 16) {
+      HStack(spacing: 12) {
+        HStack(spacing: 6) {
+          Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
+            .accessibilityHidden(true)
+          Text("Skip").font(.system(size: 18, weight: .semibold, design: .rounded))
+          Spacer()
+        }.background(WindowDragRegion())
+        Button {
+          control.change()
+        } label: {
+          Label(control.paused ? "Resume" : control.running ? "Pause" : "Accessibility…",
+                systemImage: control.paused ? "play.fill" : control.running ? "pause.fill" : "lock")
+        }.controlSize(.small)
+        Menu {
+          Button("Restore defaults") {
+            restoreGestureDefaults()
+            controller.refresh()
+          }
+          Divider()
+          Button("Quit Skip") { NSApp.terminate(nil) }
+        } label: {
+          Image(systemName: "ellipsis.circle").font(.system(size: 16))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("More options").help("More options")
+        Button(action: close) {
+          Image(systemName: "xmark.circle.fill").font(.system(size: 18))
+            .symbolRenderingMode(.hierarchical)
+        }.buttonStyle(.plain).accessibilityLabel("Close").help("Close")
+      }
+      HStack(spacing: 8) {
         ForEach(TransitionStyle.allCases) { style in
           TransitionRow(
-            style: style, speed: speed, dockMovesWithSpace: false,
+            style: style, speed: speed,
             isSelected: pace == style.rawValue
           ) { pace = style.rawValue }
         }
       }
-      Rectangle().fill(Color.primary.opacity(0.09)).frame(height: 1)
-        .padding(.horizontal, SettingsLayout.inset).padding(.vertical, 16).background(
-          WindowDragRegion())
-      VStack(spacing: 9) {
+      VStack(spacing: 13) {
         SliderRow(title: "Release speed", value: $speed, range: 0.6...1.6).disabled(instant)
         SliderRow(title: "Swipe sensitivity", value: $sensitivity, range: 0.5...2)
         SwitchRow(title: "Follow flick speed", isOn: $adaptive).disabled(instant)
@@ -1041,22 +1062,24 @@ struct SettingsView: View {
           "Hold a partial swipe, then lift to return.").disabled(instant)
         SwitchRow(title: "Scrub across Spaces", isOn: $sweep).help(
           "Keep dragging to cross several desktops, or reverse before lifting.").disabled(instant)
-        SwitchRow(title: "Carry momentum after a flick", isOn: $inertia).disabled(instant || !sweep)
-        SwitchRow(title: "Magnetic snapping", isOn: $magnetic).help(
-          "Pull the slide toward the nearest desktop and steady it at the center.").disabled(instant)
-        SwitchRow(title: "Elastic edges", isOn: $elastic).help(
-          "Resist an outward swipe at the first or last desktop.").disabled(instant)
-        SwitchRow(title: "Wrap between first and last", isOn: $wrap).help(
-          "Swipe outward at either end to reach the opposite desktop.")
+        Menu {
+          Toggle("Carry momentum after a flick", isOn: $inertia).disabled(instant || !sweep)
+          Toggle("Magnetic snapping", isOn: $magnetic).disabled(instant)
+          Toggle("Elastic edges", isOn: $elastic).disabled(instant)
+          Toggle("Wrap between first and last", isOn: $wrap)
+        } label: {
+          Text("More gestures")
+        }.menuStyle(.borderlessButton).fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+      }.settingsGroup()
+      VStack(spacing: 13) {
         HStack {
           Text("Trackpad haptics")
           Spacer()
           Button("Test") { controller.testHaptics() }.controlSize(.small)
-          Toggle("Trackpad haptics", isOn: $haptics).labelsHidden().toggleStyle(.switch)
+          Toggle("Trackpad haptics", isOn: $haptics).labelsHidden().toggleStyle(.switch).tint(SettingsLayout.orange)
             .controlSize(.small)
         }
-        Divider().padding(.vertical, 2)
-        SwitchRow(title: "Use this speed for Control + ← / →", isOn: $shortcuts)
+        SwitchRow(title: "Match speed for Control + ← / →", isOn: $shortcuts)
           .help("Applies to the default Move left and Move right shortcuts in Mission Control.")
         SwitchRow(
           title: "Launch at login",
@@ -1064,28 +1087,10 @@ struct SettingsView: View {
         if startup.needsApproval {
           Button("Allow in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
         }
-        HStack {
-          Button("Restore gesture defaults") {
-            restoreGestureDefaults()
-            controller.refresh()
-          }.controlSize(.small)
-          Spacer()
-          Button(control.paused ? "Resume" : control.running ? "Pause" : "Accessibility…") {
-            control.change()
-          }.controlSize(.small)
-          Button("Quit Skip") { NSApp.terminate(nil) }.controlSize(.small)
-        }
-      }
-      // In line with the names in the list on the left, and with the previews on the right.
-      .padding(.horizontal, SettingsLayout.inset)
-      .padding(.bottom, 18)
-
-      // As wide as the rows and the same distance from the edges, so its corners are concentric
-      // with the corners of the window too. Escape and Command-W do the same.
-      CloseBar(action: close)
+      }.settingsGroup()
     }
     .padding(SettingsLayout.padding)
-    .frame(width: 540)
+    .frame(width: 500)
     // The tint and the edge always fill the window, also if the window is not exactly as tall as the content.
     .frame(maxHeight: .infinity, alignment: .top)
     .background(Color(nsColor: panelTint))
@@ -1098,35 +1103,11 @@ struct SettingsView: View {
   }
 }
 
-/// The button along the bottom of the window. Quiet: a thin edge at rest, a fill under the pointer.
-private struct CloseBar: View {
-  let action: () -> Void
-  @StateObject private var hover = HoverState()
-
-  var body: some View {
-    Button("Close", action: action)
-      .buttonStyle(Style(isHovered: hover.isHovered))
-      .onHover { hover.isHovered = $0 }
-  }
-
-  private struct Style: ButtonStyle {
-    let isHovered: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-      let shape = RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous)
-      configuration.label
-        .font(.system(size: 13, weight: .medium))
-        .frame(maxWidth: .infinity)
-        .frame(height: SettingsLayout.closeButtonHeight)
-        .background(
-          shape
-            .fill(Color.primary.opacity(configuration.isPressed ? 0.11 : (isHovered ? 0.06 : 0)))
-            // The fill is there at once and fades when the pointer leaves.
-            .animation(isHovered ? nil : .easeOut(duration: 0.15), value: isHovered)
-        )
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-        .contentShape(shape)
-    }
+private extension View {
+  func settingsGroup() -> some View {
+    padding(16)
+      .background(.background.opacity(0.48), in: RoundedRectangle(cornerRadius: 14))
+      .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.065)))
   }
 }
 
@@ -1180,7 +1161,7 @@ private struct SwitchRow: View {
         .opacity(isEnabled ? 1 : 0.45)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .toggleStyle(.switch)
+    .toggleStyle(.switch).tint(SettingsLayout.orange)
     .controlSize(.small)
   }
 }
@@ -1214,7 +1195,7 @@ private struct GlassSlider: View {
           .fill(Color.primary.opacity(0.14))
           .frame(height: Self.trackHeight)
         Capsule()
-          .fill(Color.accentColor)
+          .fill(SettingsLayout.orange)
           .frame(width: thumbX + Self.thumbSize.width / 2, height: Self.trackHeight)
         thumb
           .scaleEffect(press.isPressed ? 1.3 : 1)
@@ -1338,7 +1319,6 @@ private final class HoverState: ObservableObject {
 private struct TransitionRow: View {
   let style: TransitionStyle
   let speed: Double
-  let dockMovesWithSpace: Bool
   let isSelected: Bool
   let select: () -> Void
 
@@ -1346,37 +1326,20 @@ private struct TransitionRow: View {
 
   var body: some View {
     Button(action: select) {
-      HStack(spacing: 0) {
-        HStack(spacing: 6) {
-          Text(style.title).font(.system(size: 15, weight: .medium))
-            .accessibilityHint(style.detail)
-          if isSelected {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-              .accessibilityHidden(true)
-          }
-        }
-        Spacer(minLength: 12)
-
-        TransitionPreview(
-          style: style, speed: speed, dockMovesWithSpace: dockMovesWithSpace
-        )
+      let shape = RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous)
+      VStack(spacing: 7) {
+        TransitionPreview(style: style, speed: speed,
+                          ink: isSelected || hover.isHovered ? SettingsLayout.orange : .secondary)
+        Text(style.title).font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+          .accessibilityHint(style.detail)
       }
-      // The same space left of the text as right of the preview.
-      .padding(.horizontal, SettingsLayout.inset)
-      .padding(.vertical, 3)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(
-        RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous)
-          .fill(Color.primary.opacity(isSelected ? 0.07 : (hover.isHovered ? 0.045 : 0)))
-          // The highlight is there at once and fades when the pointer leaves.
-          .animation(hover.isHovered ? nil : .easeOut(duration: 0.15), value: hover.isHovered)
-      )
-      .overlay(
-        // Only the selected row has an edge, so it stays apart from a row that is hovered.
-        RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous)
-          .strokeBorder(Color.primary.opacity(isSelected ? 0.16 : 0), lineWidth: 1)
-      )
-      .contentShape(RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous))
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 12)
+      .background(shape.fill(isSelected ? SettingsLayout.orange.opacity(0.11)
+                              : Color.primary.opacity(hover.isHovered ? 0.075 : 0.035)))
+      .overlay(shape.strokeBorder(isSelected ? SettingsLayout.orange : Color.primary.opacity(0.08),
+                                  lineWidth: isSelected ? 1.5 : 1))
+      .contentShape(shape)
     }
     .buttonStyle(.plain)
     .onHover { hover.isHovered = $0 }
@@ -1386,7 +1349,7 @@ private struct TransitionRow: View {
 struct TransitionPreview: View {
   let style: TransitionStyle
   let speed: Double
-  var dockMovesWithSpace = false
+  let ink: Color
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     TimelineView(.animation(minimumInterval: 1 / 45, paused: reduceMotion)) { timeline in
@@ -1400,26 +1363,20 @@ struct TransitionPreview: View {
         let value = stops[leg] + (stops[leg + 1] - stops[leg]) * blend
         drawSlide(in: &context, size: size, position: reduceMotion ? 1 : value)
       }
-    }.frame(width: 188, height: 56).accessibilityHidden(true)
+    }.frame(width: 88, height: 24).accessibilityHidden(true)
   }
   // MARK: - Shared drawing
 
   // The spaces have the shape of the display, and the same size in every preview.
-  private static let spaceWidth: CGFloat = 60
-  private static let spaceHeight: CGFloat = 60 / 1.52
+  private static let spaceWidth: CGFloat = 27
+  private static let spaceHeight: CGFloat = 19
   /// The corner radius of the display frame and of every space. The spaces are round in all previews,
   /// also for a transition with square corners and when the "Rounded corners" setting is off: the
   /// previews are there to show the motion, and they read better as one set.
   /// Larger than life: at this size the real radius is about 1 point.
-  private static let cornerRadius: CGFloat = 5
+  private static let cornerRadius: CGFloat = 3
 
   private static let skeleton = Color.primary
-
-  /// True when the Dock is drawn in each space and moves with it. False when it is drawn on the display:
-  /// in the macOS transition the Dock stays there and only the desktops move below it.
-  private var dockInSpace: Bool {
-    false
-  }
 
   /// A bar at the bottom centre of a screen. Its size follows the screen, so it grows with the display.
   private static func dock(in screen: CGRect) -> Path {
@@ -1457,18 +1414,16 @@ struct TransitionPreview: View {
     return path
   }
 
-  /// The blue display frame with its island, and its Dock when the Dock does not move with the spaces.
+  /// The animated display frame, island and Dock.
   private func drawDisplay(in context: inout GraphicsContext, frame: CGRect, scale: CGFloat = 1) {
     let path = Path(
       roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), cornerRadius: Self.cornerRadius * scale,
       style: .continuous)
-    context.fill(path, with: .color(.accentColor.opacity(0.22)))
-    context.stroke(path, with: .color(.accentColor), lineWidth: 1.5)
+    context.fill(path, with: .color(ink.opacity(0.22)))
+    context.stroke(path, with: .color(ink), lineWidth: 1.5)
     // The island is part of the display in every transition.
-    context.fill(Self.island(in: frame), with: .color(.accentColor))
-    if !dockInSpace {
-      context.fill(Self.dock(in: frame), with: .color(.accentColor.opacity(0.85)))
-    }
+    context.fill(Self.island(in: frame), with: .color(ink))
+    context.fill(Self.dock(in: frame), with: .color(ink.opacity(0.85)))
   }
   private func drawSlide(in context: inout GraphicsContext, size: CGSize, position: Double) {
     let gap: CGFloat = 3
@@ -1486,12 +1441,9 @@ struct TransitionPreview: View {
       let path = Path(
         roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), cornerRadius: spaceRadius, style: .continuous)
 
-      context.fill(path, with: .color(Self.skeleton.opacity(0.2)))
-      context.stroke(path, with: .color(Self.skeleton.opacity(0.3)), lineWidth: 1)
+      context.fill(path, with: .color(Self.skeleton.opacity(0.08)))
+      context.stroke(path, with: .color(Self.skeleton.opacity(0.15)), lineWidth: 1)
       context.fill(Self.dots(for: index, in: rect), with: .color(Self.skeleton.opacity(0.35)))
-      if dockInSpace {
-        context.fill(Self.dock(in: rect), with: .color(Self.skeleton.opacity(0.3)))
-      }
     }
     let scale: CGFloat = 1
     let width = Self.spaceWidth * scale

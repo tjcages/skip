@@ -6,7 +6,7 @@
 
 A short flick moves one desktop. Keep dragging to cross several, or stop partway and lift to peek. Skip lets the Dock draw the transition, so the windows you see are live.
 
-Skip runs in the background without a menu bar icon. Open Skip again to change the settings, pause, or quit.
+Skip runs in the background without a menu bar icon. Open Skip again to change settings or pause. The **•••** menu lets you restore defaults or quit.
 
 ## [Download Skip for Mac](https://github.com/tjcages/skip/releases/latest/download/Skip.dmg)
 
@@ -30,7 +30,7 @@ With an animated preset you can do the following.
 - **Scrub** by continuing a long swipe past a desktop boundary without lifting.
 - **Flick** to finish a slide quickly. A slow release gives you a gentler landing.
 
-The defaults are Balanced, 0.8× sensitivity, and 1× release speed. Momentum and wraparound are off. You can turn on wraparound to travel from the last desktop to the first, or the other way around.
+The defaults are Balanced, 0.8× sensitivity, and 1× release speed. Momentum and wraparound are off. Under **More gestures**, turn on wraparound to travel from the last desktop to the first, or the other way around.
 
 <p align="center"><img src="docs/settings.png" width="455" alt="Skip settings showing Balanced, sensitivity, and gesture controls"></p>
 
