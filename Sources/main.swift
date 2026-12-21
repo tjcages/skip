@@ -311,7 +311,7 @@ enum Motor {
 let prefs = UserDefaults.standard
 let factory: [String: Any] = [
   "speedScale": 1.0, "sensitivity": 0.8, "magnetic": true, "inertia": false, "elastic": true,
-  "wrap": false, "pace": 63, "sweep": true, "adaptive": true, "haptics": true, "peek": true,
+  "shortcuts": true, "wrap": false, "pace": 63, "sweep": true, "adaptive": true, "haptics": true, "peek": true,
 ]
 prefs.register(defaults: factory)
 func restoreGestureDefaults() {
@@ -335,8 +335,8 @@ func pulse(_ strong: Bool = true, preview: Bool = false) {
 // confirmed landing, retaining any travel recorded while Dock was settling.
 final class Scrub {
   let layout: SpaceInfo
-  let gain =
-    min(2, max(0.5, prefs.double(forKey: "sensitivity"))) * (prefs.bool(forKey: "sweep") ? 1.95 : 1)
+  let sensitivity = min(2, max(0.5, prefs.double(forKey: "sensitivity")))
+  lazy var gain = sensitivity * (prefs.bool(forKey: "sweep") ? 1.95 : 1)
   let postingSign = postedSwipeSign
   let magnetic = prefs.bool(forKey: "magnetic")
   let pace = prefs.integer(forKey: "pace")
@@ -356,6 +356,23 @@ final class Scrub {
   var current: Double { Double(layout.currentIndex) + travel }
   var end: Int { layout.ids.count - 1 }
   var base: Double { pace == 61 ? 49 : pace == 63 ? 53 : 66 }
+  var instant: Bool { pace == TransitionStyle.instant.rawValue }
+  var keyboard = false
+  func scaled(_ speed: Double) -> Double {
+    min(86, max(24, speed + log2(max(0.6, prefs.double(forKey: "speedScale"))) * 18))
+  }
+  // Both discrete inputs commit only once, even if the fingers stay down.
+  func step(_ dir: Int, keyboard: Bool = false) {
+    self.keyboard = keyboard
+    pressed = false
+    releasedAt = now
+    launch = scaled(base)
+    let delta = max(-1, min(1, queuedDirection + dir))
+    let next = index + delta
+    winding = !(0...end).contains(next) && prefs.bool(forKey: "wrap")
+    target = winding ? (delta > 0 ? 0 : end) : min(end, max(0, next))
+    if !buffered { pump() }
+  }
   init(_ data: SpaceInfo) {
     layout = data
     index = data.currentIndex
@@ -387,6 +404,12 @@ final class Scrub {
     }
   }
   func drag(_ x: Double) {
+    if instant {
+      if pressed && abs(x) * sensitivity >= 0.05 {
+        step(x > 0 ? 1 : -1)
+      }
+      return
+    }
     let t = now
     if abs(x - rawPosition) > 0.001 { moved = t }
     rawPosition = x
@@ -401,6 +424,10 @@ final class Scrub {
     if !buffered { pump() }
   }
   func release(_ velocity: Double) {
+    if instant {
+      if pressed { step(0) }
+      return
+    }
     pressed = false
     releasedAt = now
     lastLift = now
@@ -416,7 +443,7 @@ final class Scrub {
     let blend = x * x * (3 - 2 * x)
     let coast = min(46, 34 + rate * 16)
     launch = prefs.bool(forKey: "adaptive") ? coast + (base - coast) * blend : base
-    launch = min(86, max(24, launch + log2(max(0.6, prefs.double(forKey: "speedScale"))) * 18))
+    launch = scaled(launch)
     // Keep a single slow drag on the user's chosen curve. A burst
     // should finish promptly enough to accept the next finger stroke.
     if quick && (rapid || now - started < 0.24) {
@@ -457,6 +484,7 @@ final class Scrub {
   }
   func pump() {
     guard session === self, pending == nil else { return }
+    if instant && target == nil { return }
     var offset = current - Double(index)
     // Neutral zone prevents a reverse swipe when resting just past a landing.
     if target == nil && index != layout.currentIndex && magnetic {
@@ -496,8 +524,8 @@ final class Scrub {
     let traversing = index != layout.currentIndex && onward
     let deliberate = now - started >= 0.18 && (!traversing || abs(rawPosition) >= 0.74)
     if target != nil || (prefs.bool(forKey: "sweep") && d >= 0.88 && (deliberate || !onward)) {
-      let speed: Double = winding ? 9999 : pressed ? 76 : max(25, launch - Double(hops) * 3)
-      if !winding || target == index + dir { tick(true) }
+      let speed: Double = winding || instant ? 9999 : pressed ? 76 : max(25, launch - Double(hops) * 3)
+      if !keyboard && (!winding || target == index + dir) { tick(true) }
 
       send(.ended, lastFrame > 0 ? lastFrame : 0.10, speed)
       direction = 0
@@ -562,7 +590,7 @@ func clearMotion() {
 }
 // A sent release belongs to Dock. Keep at most one new gesture, and merge
 // opposite unposted flicks before any new gesture is emitted.
-func beginInput(_ layout: SpaceInfo) {
+func beginInput(_ layout: SpaceInfo, gesture: Bool = true) {
   if let old = session, let next = old.pending, old.layout.ids == layout.ids,
     old.layout.display == layout.display
   {
@@ -581,8 +609,23 @@ func beginInput(_ layout: SpaceInfo) {
     session = Scrub(layout)
     session?.rapid = now - lastLift < 0.22
   }
-  consuming = true
+  consuming = gesture
 }
+// Respect disabled or rebound Mission Control shortcuts. Arrow keys can
+// include the numeric pad and function bits even on a laptop keyboard.
+func usesSpaceShortcut(_ key: Int64) -> Bool {
+  guard prefs.bool(forKey: "shortcuts") else { return false }
+  let shortcuts = CFPreferencesCopyAppValue(
+    "AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString) as? [String: Any]
+  guard let entry = shortcuts?[key == 123 ? "79" : "81"] as? [String: Any] else {
+    return true  // Unmodified system defaults may have no stored entry.
+  }
+  guard entry["enabled"] as? Bool == true, let value = entry["value"] as? [String: Any],
+    let params = value["parameters"] as? [Int], params.count == 3
+  else { return false }
+  return params[1] == Int(key) && (params[2] & 0x1e0000) == 0x40000
+}
+var handledArrows = Set<Int64>()
 let swipeCallback: CGEventTapCallBack = { _, type, ev, _ in
   let pass = Unmanaged.passUnretained(ev)
   if type == .tapDisabledByUserInput || type == .tapDisabledByTimeout {
@@ -593,6 +636,23 @@ let swipeCallback: CGEventTapCallBack = { _, type, ev, _ in
     return pass
   }
   guard ev.getIntegerValueField(.eventSourceUserData) != noswooshEventTag else { return pass }
+  if type == .keyDown || type == .keyUp {
+    let key = ev.getIntegerValueField(.keyboardEventKeycode)
+    guard key == 123 || key == 124 else { return pass }
+    if type == .keyUp { return handledArrows.remove(key) == nil ? pass : nil }
+    let repeated = ev.getIntegerValueField(.keyboardEventAutorepeat) != 0
+    if !repeated { handledArrows.remove(key) }
+    let modifiers: CGEventFlags = [.maskControl, .maskShift, .maskAlternate, .maskCommand]
+    guard ev.flags.intersection(modifiers) == .maskControl, !consuming,
+      usesSpaceShortcut(key), let layout = spaceInfo(), layout.ids.count > 1,
+      let probe = makeAugmentedDockEvent(.began), augment(probe) != nil
+    else { return pass }
+    handledArrows.insert(key)
+    if repeated && session?.pending != nil { return nil }
+    beginInput(layout, gesture: false)
+    activeInput?.step(key == 123 ? -1 : 1, keyboard: true)
+    return nil
+  }
   if type.rawValue == 29 { return consuming ? nil : pass }
   guard ev.getIntegerValueField(fieldGestureHIDType) == 23,
     ev.getIntegerValueField(fieldSwipeMotion) == 1
@@ -624,6 +684,8 @@ let swipeCallback: CGEventTapCallBack = { _, type, ev, _ in
   return consuming ? nil : pass
 }
 let swipeMask = (CGEventMask(1) << 30) | (CGEventMask(1) << 29)
+  | (CGEventMask(1) << CGEventType.keyDown.rawValue)
+  | (CGEventMask(1) << CGEventType.keyUp.rawValue)
 func installTap() {
   if let tap = CGEvent.tapCreate(
     tap: .cgSessionEventTap, place: .headInsertEventTap,
@@ -788,13 +850,24 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
       // Measure again now. The blur and the content follow the window.
       host.layoutSubtreeIfNeeded()
       window.setContentSize(host.fittingSize)
-      window.center()
+      window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
       self.window = window
     }
 
+    guard let window else { return }
+    if !window.isOnActiveSpace { window.orderOut(nil) }
+    if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+      ?? NSScreen.main
+    {
+      let size = window.frame.size
+      let origin = NSPoint(x: round(screen.frame.midX - size.width / 2),
+                           y: round(screen.frame.midY - size.height / 2))
+      window.setFrame(window.constrainFrameRect(NSRect(origin: origin, size: size), to: screen),
+                      display: false)
+    }
+    window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    window?.makeKeyAndOrderFront(nil)
-    window?.invalidateShadow()
+    window.invalidateShadow()
   }
 
   func windowWillClose(_ notification: Notification) {
@@ -892,12 +965,14 @@ enum TransitionStyle: Int, CaseIterable, Identifiable {
   case gentle = 61
   case balanced = 63
   case snappy = 65
+  case instant = 67
   var id: Int { rawValue }
   var title: String {
     switch self {
     case .gentle: return "Gentle"
     case .balanced: return "Balanced"
     case .snappy: return "Snappy"
+    case .instant: return "Instant"
     }
   }
   var detail: String {
@@ -905,6 +980,7 @@ enum TransitionStyle: Int, CaseIterable, Identifiable {
     case .gentle: return "A long, soft landing"
     case .balanced: return "A shorter glide"
     case .snappy: return "A quick, crisp finish"
+    case .instant: return "One Space per swipe, no slide or peek"
     }
   }
 }
@@ -940,6 +1016,8 @@ struct SettingsView: View {
   @AppStorage("adaptive") var adaptive = true
   @AppStorage("wrap") var wrap = false
   @AppStorage("haptics") var haptics = true
+  @AppStorage("shortcuts") var shortcuts = true
+  private var instant: Bool { pace == TransitionStyle.instant.rawValue }
   @AppStorage("peek") var peek = true
   var close: () -> Void
   var body: some View {
@@ -955,19 +1033,19 @@ struct SettingsView: View {
       Rectangle().fill(Color.primary.opacity(0.09)).frame(height: 1)
         .padding(.horizontal, SettingsLayout.inset).padding(.vertical, 16).background(
           WindowDragRegion())
-      VStack(spacing: 11) {
-        SliderRow(title: "Release speed", value: $speed, range: 0.6...1.6)
+      VStack(spacing: 9) {
+        SliderRow(title: "Release speed", value: $speed, range: 0.6...1.6).disabled(instant)
         SliderRow(title: "Swipe sensitivity", value: $sensitivity, range: 0.5...2)
-        SwitchRow(title: "Follow flick speed", isOn: $adaptive)
+        SwitchRow(title: "Follow flick speed", isOn: $adaptive).disabled(instant)
         SwitchRow(title: "Hold to peek", isOn: $peek).help(
-          "Hold a partial swipe, then lift to return.")
+          "Hold a partial swipe, then lift to return.").disabled(instant)
         SwitchRow(title: "Scrub across Spaces", isOn: $sweep).help(
-          "Keep dragging to cross several desktops, or reverse before lifting.")
-        SwitchRow(title: "Carry momentum after a flick", isOn: $inertia).disabled(!sweep)
+          "Keep dragging to cross several desktops, or reverse before lifting.").disabled(instant)
+        SwitchRow(title: "Carry momentum after a flick", isOn: $inertia).disabled(instant || !sweep)
         SwitchRow(title: "Magnetic snapping", isOn: $magnetic).help(
-          "Pull the slide toward the nearest desktop and steady it at the center.")
+          "Pull the slide toward the nearest desktop and steady it at the center.").disabled(instant)
         SwitchRow(title: "Elastic edges", isOn: $elastic).help(
-          "Resist an outward swipe at the first or last desktop.")
+          "Resist an outward swipe at the first or last desktop.").disabled(instant)
         SwitchRow(title: "Wrap between first and last", isOn: $wrap).help(
           "Swipe outward at either end to reach the opposite desktop.")
         HStack {
@@ -977,6 +1055,9 @@ struct SettingsView: View {
           Toggle("Trackpad haptics", isOn: $haptics).labelsHidden().toggleStyle(.switch)
             .controlSize(.small)
         }
+        Divider().padding(.vertical, 2)
+        SwitchRow(title: "Use this speed for Control + ← / →", isOn: $shortcuts)
+          .help("Applies to the default Move left and Move right shortcuts in Mission Control.")
         SwitchRow(
           title: "Launch at login",
           isOn: Binding(get: { startup.enabled }, set: { startup.change($0) }))
@@ -1091,10 +1172,12 @@ private struct SliderRow: View {
 private struct SwitchRow: View {
   let title: String
   @Binding var isOn: Bool
+  @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
     Toggle(isOn: $isOn) {
       Text(title)
+        .opacity(isEnabled ? 1 : 0.45)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .toggleStyle(.switch)
@@ -1264,12 +1347,16 @@ private struct TransitionRow: View {
   var body: some View {
     Button(action: select) {
       HStack(spacing: 0) {
-        // The preview beside it says what the transition does, so the name is enough.
-        // The description is still read out by VoiceOver.
-        Text(style.title)
-          .font(.system(size: 15, weight: .medium))
-          .accessibilityHint(style.detail)
-
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 6) {
+            Text(style.title).font(.system(size: 15, weight: .medium))
+            if isSelected {
+              Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            }
+          }
+          Text(style.detail).font(.system(size: 12)).foregroundStyle(.secondary)
+        }
         Spacer(minLength: 12)
 
         TransitionPreview(
@@ -1278,7 +1365,7 @@ private struct TransitionRow: View {
       }
       // The same space left of the text as right of the preview.
       .padding(.horizontal, SettingsLayout.inset)
-      .padding(.vertical, 14)
+      .padding(.vertical, 3)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(
         RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous)
@@ -1311,7 +1398,7 @@ struct TransitionPreview: View {
         let stops: [Double] = [0, 1, 2, 1, 0]
         let duration: Double = style == .gentle ? 0.75 : style == .balanced ? 0.42 : 0.23
         let t = min(1, (time - 1.6 * Double(leg)) * speed / duration)
-        let blend = t * t * (3 - 2 * t)
+        let blend = style == .instant ? 1 : t * t * (3 - 2 * t)
         let value = stops[leg] + (stops[leg + 1] - stops[leg]) * blend
         drawSlide(in: &context, size: size, position: reduceMotion ? 1 : value)
       }
