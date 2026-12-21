@@ -1,0 +1,33 @@
+#!/bin/zsh
+# Run from any directory on macOS 27 or newer.
+set -euo pipefail
+cd "${0:A:h:h}"
+mkdir -p build
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Skip.app"
+resources="$app/Contents/Resources"
+icons="$stage/Skip.iconset"
+mkdir -p "$app/Contents/MacOS" "$resources" "$icons"
+swiftc -O Sources/main.swift -o "$app/Contents/MacOS/Skip" \
+  -F /System/Library/PrivateFrameworks -framework SkyLight
+cp Resources/Info.plist "$app/Contents/"
+cp Resources/Notices.txt LICENSE "$resources/"
+for size in 16 32 128 256 512; do
+  for scale in 1 2; do
+    suffix=''
+    if (( scale == 2 )); then suffix='@2x'; fi
+    sips -Z "$((size * scale))" Resources/Skip.png \
+      --out "$icons/icon_${size}x${size}${suffix}.png" >/dev/null
+  done
+done
+iconutil -c icns "$icons" -o "$resources/Skip.icns"
+if [[ -n "${SKIP_SIGN_IDENTITY:-}" ]]; then
+  codesign --force --timestamp --options runtime --sign "$SKIP_SIGN_IDENTITY" "$app"
+else
+  codesign --force --sign - "$app"
+fi
+codesign --verify --strict "$app"
+rm -rf build/Skip.app
+mv "$app" build/
+echo "Built $PWD/build/Skip.app"

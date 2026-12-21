@@ -1,0 +1,30 @@
+#!/bin/zsh
+# A public release must pass notarization and Gatekeeper.
+set -euo pipefail
+cd "${0:A:h:h}"
+: "${SKIP_SIGN_IDENTITY:?Set a Developer ID Application identity}"
+name=Skip.dmg
+if [[ "${1:-}" == --local ]]; then
+  name=Skip-local.dmg
+else
+  : "${SKIP_NOTARY_PROFILE:?Set a notarytool keychain profile or use --local}"
+fi
+scripts/build
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+mkdir "$stage/image"
+ditto build/Skip.app "$stage/image/Skip.app"
+ln -s /Applications "$stage/image/Applications"
+image="$stage/$name"
+hdiutil create -quiet -volname Skip -srcfolder "$stage/image" -format UDZO -fs HFS+ "$image"
+codesign --timestamp --sign "$SKIP_SIGN_IDENTITY" "$image"
+codesign --verify --strict "$image"
+hdiutil verify "$image" >/dev/null
+if [[ "$name" == Skip.dmg ]]; then
+  xcrun notarytool submit "$image" --keychain-profile "$SKIP_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$image"
+  xcrun stapler validate "$image"
+  spctl -a -t open --context context:primary-signature -v "$image"
+fi
+mv "$image" "build/$name"
+echo "Built $PWD/build/$name"
