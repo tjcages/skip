@@ -2,7 +2,7 @@
 
 <h1 align="center">Skip</h1>
 
-<p align="center">Faster trackpad swipes between macOS Spaces.</p>
+<p align="center">Faster macOS Spaces switching with trackpad swipes and Control + arrow keys.</p>
 
 A short flick moves one desktop. Keep dragging to cross several, or stop partway and lift to peek. Skip lets the Dock draw the transition, so the windows you see are live.
 
@@ -20,6 +20,12 @@ You need at least two desktops. In System Settings → Trackpad → More Gesture
 
 ## How it feels
 
+Choose **Gentle**, **Balanced**, or **Snappy** for a live slide. **Instant** jumps one Space per swipe without animation. It keeps your slide settings for when you switch back.
+
+**Control + ←** and **Control + →** use your preset and release speed. The keyboard has no flick velocity, so adaptive speed only affects swipes. Skip respects disabled or reassigned Mission Control shortcuts. Turn off the keyboard option in Skip to keep the macOS timing.
+
+With an animated preset you can do the following.
+
 - **Peek** by holding a partial swipe and lifting. Drag back to undo a move.
 - **Scrub** by continuing a long swipe past a desktop boundary without lifting.
 - **Flick** to finish a slide quickly. A slow release gives you a gentler landing.
@@ -30,9 +36,9 @@ The defaults are Balanced, 0.8× sensitivity, and 1× release speed. Momentum an
 
 ## Permissions and compatibility
 
-Skip uses Accessibility to intercept horizontal Spaces gestures and send adjusted gestures to the Dock. It uses private macOS APIs to read the desktop order and trigger trackpad feedback. A macOS update can change those APIs. Haptics depend on your hardware.
+Skip uses Accessibility to handle horizontal Spaces gestures and the two Control-arrow shortcuts, and send adjusted gestures to the Dock. It uses private macOS APIs to read the desktop order and trigger trackpad feedback. A macOS update can change those APIs. Haptics depend on your hardware.
 
-Skip doesn't capture your screen, record keystrokes, or send data over the network. If a gesture behaves unexpectedly, open Skip and click **Pause** to return to standard macOS swipes. To uninstall, turn off **Launch at login**, quit Skip, and move it to the Trash.
+Skip doesn't capture your screen, record keystrokes, or send data over the network. If a gesture behaves unexpectedly, open Skip and click **Pause** to return to standard macOS swipes and shortcuts. To uninstall, turn off **Launch at login**, quit Skip, and move it to the Trash.
 
 ## Build from source
 
