@@ -1347,15 +1347,13 @@ private struct TransitionRow: View {
   var body: some View {
     Button(action: select) {
       HStack(spacing: 0) {
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(spacing: 6) {
-            Text(style.title).font(.system(size: 15, weight: .medium))
-            if isSelected {
-              Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            }
+        HStack(spacing: 6) {
+          Text(style.title).font(.system(size: 15, weight: .medium))
+            .accessibilityHint(style.detail)
+          if isSelected {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+              .accessibilityHidden(true)
           }
-          Text(style.detail).font(.system(size: 12)).foregroundStyle(.secondary)
         }
         Spacer(minLength: 12)
 
