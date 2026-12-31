@@ -6,7 +6,7 @@
 
 A short flick moves one desktop. Keep dragging to cross several, or stop partway and lift to peek. Skip lets the Dock draw the transition, so the windows you see are live.
 
-Skip runs in the background without a menu bar icon. Open Skip again to change settings or pause. The **•••** menu lets you restore defaults or quit.
+Skip runs in the background without a menu bar icon. Open Skip again to change settings, pause, or quit.
 
 ## [Download Skip for Mac](https://github.com/tjcages/skip/releases/latest/download/Skip.dmg)
 
@@ -14,7 +14,7 @@ The signed, Apple-notarized installer requires an Apple silicon Mac running macO
 
 1. Open **Skip.dmg** and drag **Skip** into Applications.
 2. Open Skip. Drag the orange key from the floating card into the Accessibility list in System Settings and turn on Skip.
-3. Open Skip again and enable **Launch at login** if you want it to start automatically.
+3. Skip starts at login from then on. Turn off **Launch at login** in its settings if you don't want that.
 
 You need at least two desktops. In System Settings → Trackpad → More Gestures, enable **Swipe between full-screen applications**.
 
@@ -30,9 +30,9 @@ With an animated preset you can do the following.
 - **Scrub** by continuing a long swipe past a desktop boundary without lifting.
 - **Flick** to finish a slide quickly. A slow release gives you a gentler landing.
 
-The defaults are Balanced, 0.8× sensitivity, and 1× release speed. Momentum and wraparound are off. Under **More gestures**, turn on wraparound to travel from the last desktop to the first, or the other way around.
+The defaults are Balanced, 0.8× sensitivity, and 1× release speed. Momentum and wraparound are off. Click **Show more gestures** and turn on wraparound to travel from the last desktop to the first, or the other way around.
 
-<p align="center"><img src="docs/settings.png" width="455" alt="Skip settings showing Balanced, sensitivity, and gesture controls"></p>
+<p align="center"><img src="docs/settings.png" width="455" alt="Skip settings with the four presets, sensitivity, and gesture controls"></p>
 
 ## Permissions and compatibility
 
@@ -49,7 +49,7 @@ Skip doesn't capture your screen, record keystrokes, or send data over the netwo
 open build
 ```
 
-Drag Skip into Applications. Local builds use an ad hoc signature by default. If you rebuild, macOS may ask you to grant Accessibility again.
+The first build also fetches [menubar-app-settings](https://github.com/tjcages/menubar-app-settings), the settings window. Drag Skip into Applications. Local builds use an ad hoc signature by default. If you rebuild, macOS may ask you to grant Accessibility again.
 
 ## Building a release
 
@@ -59,6 +59,6 @@ The bundle identifier retains the original QuickSwipe name so existing installat
 
 ## Credits
 
-Skip builds on [noswoosh](https://github.com/mmathys/noswoosh) for Dock gesture handling and [Interspace](https://github.com/cnrad/interspace) for the settings panel and previews. [Thrum](https://github.com/aonetimeusername/thrum) informed the trackpad haptics implementation.
+Skip builds on [noswoosh](https://github.com/mmathys/noswoosh) for Dock gesture handling and [Interspace](https://github.com/cnrad/interspace) for the previews in its settings. [Thrum](https://github.com/aonetimeusername/thrum) informed the trackpad haptics implementation.
 
 [MIT license](LICENSE) · [Third-party notices](Resources/Notices.txt)

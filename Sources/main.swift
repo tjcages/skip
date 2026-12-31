@@ -798,76 +798,20 @@ final class AccessGuide {
 
 // MARK: - Window
 
-/// Opens the settings window. The window is made new each time, so its previews run only while it is open.
-///
-/// The window has no title bar. It is a rounded panel that shows a blur of what is behind it, with a tint
-/// on top. A Close button is along the bottom, and the band around the divider line moves the window.
+/// Opens the settings window, built from the shared kit, menubar-app-settings. The window is made new each
+/// time, so its previews run only while it is open.
 final class SettingsWindowController: NSObject, NSWindowDelegate {
-  static let cornerRadius: CGFloat = 22
-
-  private var window: NSWindow?
+  private var window: PanelWindow?
 
   func show() {
     if window == nil {
-      let host = NSHostingView(
-        rootView: SettingsView { [weak self] in
-          self?.window?.close()
-        })
-      let frame = CGRect(origin: .zero, size: host.fittingSize)
-
-      let window = SettingsWindow(
-        contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-      window.title = "Skip Settings"
-      window.isOpaque = false
-      window.backgroundColor = .clear
-      window.hasShadow = true
-      // Only the header and top margin move the window. See `SettingsWindow.sendEvent`.
-      window.isMovableByWindowBackground = false
-      window.isReleasedWhenClosed = false
+      let window = PanelWindow(title: "Skip Settings") {
+        SettingsView { [weak self] in self?.window?.close() }
+      }
       window.delegate = self
-
-      // The blur of what is behind the window. The tint and the edge are part of the SwiftUI content.
-      let blur = NSVisualEffectView(frame: frame)
-      blur.material = .hudWindow
-      blur.blendingMode = .behindWindow
-      // Stay blurred when another app is in front.
-      blur.state = .active
-      blur.autoresizingMask = [.width, .height]
-
-      host.frame = frame
-      host.autoresizingMask = [.width, .height]
-
-      let container = NSView(frame: frame)
-      container.wantsLayer = true
-      container.layer?.cornerRadius = Self.cornerRadius
-      container.layer?.cornerCurve = .continuous
-      container.layer?.masksToBounds = true
-      container.addSubview(blur)
-      container.addSubview(host)
-
-      window.contentView = container
-      // Some controls measure larger before they are in a window, so the first size can be too tall.
-      // Measure again now. The blur and the content follow the window.
-      host.layoutSubtreeIfNeeded()
-      window.setContentSize(host.fittingSize)
-      window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
       self.window = window
     }
-
-    guard let window else { return }
-    if !window.isOnActiveSpace { window.orderOut(nil) }
-    if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-      ?? NSScreen.main
-    {
-      let size = window.frame.size
-      let origin = NSPoint(x: round(screen.frame.midX - size.width / 2),
-                           y: round(screen.frame.midY - size.height / 2))
-      window.setFrame(window.constrainFrameRect(NSRect(origin: origin, size: size), to: screen),
-                      display: false)
-    }
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
-    window.invalidateShadow()
+    window?.present()
   }
 
   func windowWillClose(_ notification: Notification) {
@@ -880,77 +824,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
   }
 }
 
-private final class SettingsWindow: NSWindow {
-  // A window with no title bar does not take the keyboard unless it says so.
-  override var canBecomeKey: Bool { true }
-  override var canBecomeMain: Bool { true }
-
-  /// The app has no menu bar, so Command-W has no menu item to go through.
-  override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    let command = event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
-    if command, event.charactersIgnoringModifiers == "w" {
-      close()
-      return true
-    }
-    return super.performKeyEquivalent(with: event)
-  }
-
-  /// Escape.
-  override func cancelOperation(_ sender: Any?) {
-    close()
-  }
-
-  /// Drag only the title or the empty top margin.
-  override func sendEvent(_ event: NSEvent) {
-    if event.type == .leftMouseDown, isInDragBar(event.locationInWindow) {
-      // A click on a window that is behind others also brings it to the front.
-      NSApp.activate(ignoringOtherApps: true)
-      makeKeyAndOrderFront(nil)
-      performDrag(with: event)
-      return
-    }
-    super.sendEvent(event)
-  }
-
-  /// The views that mark an empty area of the content as a place to hold the window. See `WindowDragRegion`.
-  let dragRegions = NSHashTable<NSView>.weakObjects()
-
-  private func isInDragBar(_ point: CGPoint) -> Bool {
-    // The thin strip above the list. The origin of a window is at the bottom left.
-    let fromTop = frame.height - point.y
-    if fromTop >= 0, fromTop <= SettingsLayout.padding { return true }
-    // The marked areas, wherever the layout has put them.
-    return dragRegions.allObjects.contains {
-      $0.window === self && $0.convert($0.bounds, to: nil).contains(point)
-    }
-  }
-}
-
-/// Marks the area behind it as a place to hold and move the window. It draws nothing.
-private struct WindowDragRegion: NSViewRepresentable {
-  final class RegionView: NSView {
-    override func viewDidMoveToWindow() {
-      super.viewDidMoveToWindow()
-      (window as? SettingsWindow)?.dragRegions.add(self)
-    }
-  }
-
-  func makeNSView(context: Context) -> RegionView { RegionView() }
-  func updateNSView(_ view: RegionView, context: Context) {}
-}
-
 /// Sizes that the content and the window must agree on.
 enum SettingsLayout {
-  static let padding: CGFloat = 18
   static let rowRadius: CGFloat = 12
-  static let orange = Color(red: 1, green: 0.43, blue: 0.08)
-}
-
-/// Dark and slightly blue in dark mode, white in light mode. See-through, so the blur shows.
-private let panelTint = NSColor(name: nil) { appearance in
-  appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    ? NSColor(srgbRed: 0.05, green: 0.06, blue: 0.09, alpha: 0.62)
-    : NSColor(white: 1, alpha: 0.5)
 }
 
 // MARK: - Content
@@ -987,6 +863,14 @@ final class Startup: ObservableObject {
     needsApproval = state == .requiresApproval
     enabled = state == .enabled || needsApproval
   }
+  /// On by default. After the first launch the choice belongs to the switch.
+  func setDefault() {
+    sync()
+    let key = "loginConfigured"
+    guard !UserDefaults.standard.bool(forKey: key) else { return }
+    UserDefaults.standard.set(true, forKey: key)
+    if !enabled { change(true) }
+  }
   func change(_ on: Bool) {
     do {
       if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -1015,36 +899,12 @@ struct SettingsView: View {
   @AppStorage("peek") var peek = true
   var close: () -> Void
   var body: some View {
-    VStack(spacing: 16) {
-      HStack(spacing: 12) {
-        HStack(spacing: 6) {
-          Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
-            .accessibilityHidden(true)
-          Text("Skip").font(.system(size: 18, weight: .semibold, design: .rounded))
-          Spacer()
-        }.background(WindowDragRegion())
-        Button {
+    VStack(spacing: 0) {
+      PanelHeader(title: "Skip", doodle: .hops) {
+        Button(control.paused ? "Resume" : control.running ? "Pause" : "Allow Access...") {
           control.change()
-        } label: {
-          Label(control.paused ? "Resume" : control.running ? "Pause" : "Accessibility…",
-                systemImage: control.paused ? "play.fill" : control.running ? "pause.fill" : "lock")
-        }.controlSize(.small)
-        Menu {
-          Button("Restore defaults") {
-            restoreGestureDefaults()
-            controller.refresh()
-          }
-          Divider()
-          Button("Quit Skip") { NSApp.terminate(nil) }
-        } label: {
-          Image(systemName: "ellipsis.circle").font(.system(size: 16))
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel("More options").help("More options")
-        Button(action: close) {
-          Image(systemName: "xmark.circle.fill").font(.system(size: 18))
-            .symbolRenderingMode(.hierarchical)
-        }.buttonStyle(.plain).accessibilityLabel("Close").help("Close")
+        Button("Quit") { NSApp.terminate(nil) }
       }
       HStack(spacing: 8) {
         ForEach(TransitionStyle.allCases) { style in
@@ -1054,60 +914,47 @@ struct SettingsView: View {
           ) { pace = style.rawValue }
         }
       }
-      VStack(spacing: 13) {
+      .padding(.bottom, PanelTheme.groupGap)
+      PanelGroup {
         SliderRow(title: "Release speed", value: $speed, range: 0.6...1.6).disabled(instant)
         SliderRow(title: "Swipe sensitivity", value: $sensitivity, range: 0.5...2)
-        SwitchRow(title: "Follow flick speed", isOn: $adaptive).disabled(instant)
-        SwitchRow(title: "Hold to peek", isOn: $peek).help(
+        PanelToggle("Follow flick speed", isOn: $adaptive).disabled(instant)
+        PanelToggle("Hold to peek", isOn: $peek).help(
           "Hold a partial swipe, then lift to return.").disabled(instant)
-        SwitchRow(title: "Scrub across Spaces", isOn: $sweep).help(
+        PanelToggle("Scrub across Spaces", isOn: $sweep).help(
           "Keep dragging to cross several desktops, or reverse before lifting.").disabled(instant)
-        Menu {
-          Toggle("Carry momentum after a flick", isOn: $inertia).disabled(instant || !sweep)
-          Toggle("Magnetic snapping", isOn: $magnetic).disabled(instant)
-          Toggle("Elastic edges", isOn: $elastic).disabled(instant)
-          Toggle("Wrap between first and last", isOn: $wrap)
-        } label: {
-          Text("More gestures")
-        }.menuStyle(.borderlessButton).fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-      }.settingsGroup()
-      VStack(spacing: 13) {
-        HStack {
-          Text("Trackpad haptics")
-          Spacer()
-          Button("Test") { controller.testHaptics() }.controlSize(.small)
-          Toggle("Trackpad haptics", isOn: $haptics).labelsHidden().toggleStyle(.switch).tint(SettingsLayout.orange)
-            .controlSize(.small)
+        PanelMore(show: "Show more gestures", hide: "Show fewer gestures") {
+          PanelToggle("Carry momentum after a flick", isOn: $inertia).disabled(instant || !sweep)
+          PanelToggle("Magnetic snapping", isOn: $magnetic).disabled(instant)
+          PanelToggle("Elastic edges", isOn: $elastic).disabled(instant)
+          PanelToggle("Wrap between first and last", isOn: $wrap)
         }
-        SwitchRow(title: "Match speed for Control + ← / →", isOn: $shortcuts)
+      }
+      PanelDivider()
+      PanelGroup {
+        HStack(spacing: 8) {
+          Text("Trackpad haptics").frame(maxWidth: .infinity, alignment: .leading)
+          Button("Test") { controller.testHaptics() }.buttonStyle(.glass)
+          Toggle("Trackpad haptics", isOn: $haptics).labelsHidden().toggleStyle(.switch)
+            .tint(PanelTheme.accent).controlSize(.small)
+        }
+        .frame(minHeight: PanelTheme.rowHeight)
+        PanelToggle("Match speed for ⌃← and ⌃→", isOn: $shortcuts)
           .help("Applies to the default Move left and Move right shortcuts in Mission Control.")
-        SwitchRow(
-          title: "Launch at login",
+        PanelToggle(
+          "Launch at login",
           isOn: Binding(get: { startup.enabled }, set: { startup.change($0) }))
         if startup.needsApproval {
-          Button("Allow in Login Items…") { SMAppService.openSystemSettingsLoginItems() }
+          PanelLink("Allow Skip in Login Items...") { SMAppService.openSystemSettingsLoginItems() }
         }
-      }.settingsGroup()
+        PanelLink("Restore defaults") {
+          restoreGestureDefaults()
+          controller.refresh()
+        }
+      }
+      PanelClose(action: close)
     }
-    .padding(SettingsLayout.padding)
-    .frame(width: 500)
-    // The tint and the edge always fill the window, also if the window is not exactly as tall as the content.
-    .frame(maxHeight: .infinity, alignment: .top)
-    .background(Color(nsColor: panelTint))
-    .overlay(
-      // A thin light edge, so the shape of the panel reads on any background.
-      RoundedRectangle(cornerRadius: SettingsWindowController.cornerRadius, style: .continuous)
-        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-        .allowsHitTesting(false)
-    )
-  }
-}
-
-private extension View {
-  func settingsGroup() -> some View {
-    padding(16)
-      .background(.background.opacity(0.48), in: RoundedRectangle(cornerRadius: 14))
-      .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.065)))
+    .frame(width: 452)
   }
 }
 
@@ -1145,24 +992,8 @@ private struct SliderRow: View {
         .foregroundStyle(.secondary)
         .frame(width: 34, alignment: .trailing)
     }
-    .opacity(isEnabled ? 1 : 0.45)
-  }
-}
-
-/// A setting that is on or off: the name on the left, a switch on the right, in line with the previews.
-private struct SwitchRow: View {
-  let title: String
-  @Binding var isOn: Bool
-  @Environment(\.isEnabled) private var isEnabled
-
-  var body: some View {
-    Toggle(isOn: $isOn) {
-      Text(title)
-        .opacity(isEnabled ? 1 : 0.45)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .toggleStyle(.switch).tint(SettingsLayout.orange)
-    .controlSize(.small)
+    .frame(minHeight: PanelTheme.rowHeight)
+    .opacity(isEnabled ? 1 : PanelTheme.disabled)
   }
 }
 
@@ -1195,7 +1026,7 @@ private struct GlassSlider: View {
           .fill(Color.primary.opacity(0.14))
           .frame(height: Self.trackHeight)
         Capsule()
-          .fill(SettingsLayout.orange)
+          .fill(PanelTheme.accent)
           .frame(width: thumbX + Self.thumbSize.width / 2, height: Self.trackHeight)
         thumb
           .scaleEffect(press.isPressed ? 1.3 : 1)
@@ -1329,15 +1160,15 @@ private struct TransitionRow: View {
       let shape = RoundedRectangle(cornerRadius: SettingsLayout.rowRadius, style: .continuous)
       VStack(spacing: 7) {
         TransitionPreview(style: style, speed: speed,
-                          ink: isSelected || hover.isHovered ? SettingsLayout.orange : .secondary)
+                          ink: isSelected || hover.isHovered ? PanelTheme.accent : .secondary)
         Text(style.title).font(.system(size: 13, weight: isSelected ? .semibold : .medium))
           .accessibilityHint(style.detail)
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 12)
-      .background(shape.fill(isSelected ? SettingsLayout.orange.opacity(0.11)
+      .background(shape.fill(isSelected ? PanelTheme.accent.opacity(0.11)
                               : Color.primary.opacity(hover.isHovered ? 0.075 : 0.035)))
-      .overlay(shape.strokeBorder(isSelected ? SettingsLayout.orange : Color.primary.opacity(0.08),
+      .overlay(shape.strokeBorder(isSelected ? PanelTheme.accent : Color.primary.opacity(0.08),
                                   lineWidth: isSelected ? 1.5 : 1))
       .contentShape(shape)
     }
@@ -1414,7 +1245,7 @@ struct TransitionPreview: View {
     return path
   }
 
-  /// The animated display frame, island and Dock.
+  /// The blue display frame with its island, and its Dock when the Dock does not move with the spaces.
   private func drawDisplay(in context: inout GraphicsContext, frame: CGRect, scale: CGFloat = 1) {
     let path = Path(
       roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), cornerRadius: Self.cornerRadius * scale,
@@ -1464,6 +1295,7 @@ final class SkipController: NSObject, NSApplicationDelegate, ObservableObject {
     return true
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
+    Startup.shared.setDefault()
     let event = NSAppleEventManager.shared().currentAppleEvent
     let login =
       event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue

@@ -2,6 +2,12 @@
 # Run from any directory on macOS 27 or newer.
 set -euo pipefail
 cd "${0:A:h:h}"
+# The settings window. A copy beside this folder wins.
+kit=../menubar-app-settings
+if [[ ! -d "$kit" ]]; then
+  kit=.kit
+  if [[ ! -d "$kit" ]]; then git clone -q https://github.com/tjcages/menubar-app-settings "$kit"; fi
+fi
 mkdir -p build
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -9,7 +15,7 @@ app="$stage/Skip.app"
 resources="$app/Contents/Resources"
 icons="$stage/Skip.iconset"
 mkdir -p "$app/Contents/MacOS" "$resources" "$icons"
-swiftc -O Sources/main.swift -o "$app/Contents/MacOS/Skip" \
+swiftc -O -swift-version 5 -target arm64-apple-macos27.0 Sources/*.swift "$kit"/*.swift -o "$app/Contents/MacOS/Skip" \
   -F /System/Library/PrivateFrameworks -framework SkyLight
 cp Resources/Info.plist "$app/Contents/"
 cp Resources/Notices.txt LICENSE "$resources/"
