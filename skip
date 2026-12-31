@@ -1,0 +1,56 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}"
+
+# The settings window. A copy beside this folder wins, so changes there show up right away.
+kit=../menubar-app-settings
+if [[ ! -d "$kit" ]]; then
+  kit=.kit
+  if [[ ! -d "$kit" ]]; then git clone -q https://github.com/tjcages/menubar-app-settings "$kit"; fi
+fi
+
+app=/Applications/Skip.app
+identity="${SKIP_SIGN_IDENTITY:-Developer ID Application: Tyler Cagle (HE452HL4WS)}"
+
+stage=""
+
+build() {
+  stage=$(mktemp -d /Applications/.skip.XXXXXX)
+  local bundle="$stage/Skip.app"
+  mkdir -p "$bundle/Contents/"{MacOS,Resources}
+  cp Resources/Info.plist "$bundle/Contents/Info.plist"
+  cp Resources/{Skip.icns,Notices.txt} LICENSE "$bundle/Contents/Resources/"
+  swiftc -O -swift-version 5 -target arm64-apple-macos27.0 Sources/*.swift "$kit"/*.swift \
+    -F /System/Library/PrivateFrameworks -framework SkyLight -o "$bundle/Contents/MacOS/Skip"
+  codesign --force --sign "$identity" "$bundle" 2>/dev/null || codesign --force --sign - "$bundle"
+  codesign --verify --strict "$bundle"
+}
+
+install_app() {
+  build
+  if pgrep -x Skip >/dev/null; then osascript -e 'quit app id "local.ty.QuickSwipe"'; fi
+  while pgrep -x Skip >/dev/null; do sleep 0.1; done
+  if [[ -d "$app" ]]; then mv "$app" "$stage/Previous.app"; fi
+  mv "$stage/Skip.app" "$app" || { mv "$stage/Previous.app" "$app"; exit 1; }
+  rm -rf "$stage"
+  open -g "$app" --args --background
+  print "Installed $app"
+}
+
+case "${1:-}" in
+  build) build; rm -rf "$stage"; print "Build OK" ;;
+  run) install_app ;;
+  settings) open "$app" ;;
+  *)
+    cat <<'HELP'
+skip
+
+  App
+    settings  Open Skip settings
+
+  Development
+    build     Check that Skip compiles and signs
+    run       Build, install to /Applications, and start in the background
+HELP
+    ;;
+esac
